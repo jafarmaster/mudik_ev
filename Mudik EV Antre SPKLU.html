@@ -1,0 +1,1535 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mudik EV: Antre SPKLU</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0D1F2D;
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 980px;
+            max-height: 760px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+            overflow: hidden;
+            background: #F4F7F9;
+        }
+        @media (min-width: 768px) {
+            #game-wrapper {
+                width: 95vw;
+                height: 92vh;
+                border-radius: 20px;
+                border: 3px solid #1E88E5;
+            }
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: manipulation;
+        }
+        #toast {
+            position: absolute;
+            top: 16px;
+            left: 50%;
+            transform: translateX(-50%) translateY(-90px);
+            background: #0F293A;
+            color: #FFFFFF;
+            padding: 10px 22px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            border: 2px solid #2EC4B6;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+            transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 60;
+            pointer-events: none;
+            white-space: nowrap;
+            max-width: 92%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+    </style>
+</head>
+<body>
+    <div id="game-wrapper">
+        <canvas id="gameCanvas"></canvas>
+        <div id="toast">Notifikasi</div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * MUDIK EV: ANTRE SPKLU
+ * Clean Flat Vector 2D | 50:50 Highway & Rest Area | Story + Endless Mode
+ * Hybrid Sprite Engine (Auto White-BG Chroma Key + Procedural Vector Fallback)
+ * Audio: Procedural Web Audio API (Adaptive BGM + EV & SPKLU SFX)
+ * ============================================================================
+ */
+(function() {
+    'use strict';
+
+    // ------------------------------------------------------------------------
+    // 1. DESIGN TOKENS & PALETTE
+    // ------------------------------------------------------------------------
+    const PALETTE = {
+        navy: '#0F293A',
+        navyDark: '#091A25',
+        teal: '#1B9AAA',
+        tealLight: '#2EC4B6',
+        sky: '#38BDF8',
+        mint: '#6EE7B7',
+        green: '#16A34A',
+        amber: '#F59E0B',
+        gold: '#FACC15',
+        coral: '#EA580C',
+        red: '#DC2626',
+        bg: '#F2F6F8',
+        card: '#FFFFFF',
+        asphalt: '#334155',
+        asphaltDark: '#1E293B',
+        line: '#E2E8F0',
+        ink: '#0F172A',
+        muted: '#64748B'
+    };
+
+    // ------------------------------------------------------------------------
+    // 2. HYBRID ASSET LOADER + AUTO WHITE-BACKGROUND CHROMA/LUMINANCE KEY
+    // ------------------------------------------------------------------------
+    const ASSET_MANIFEST = {
+        sheet_vehicles: { src: 'assets/sheet_vehicles.png', chroma: true, cols: 4, rows: 4 },
+        sheet_spklu_env: { src: 'assets/sheet_spklu_env.png', chroma: true, cols: 4, rows: 4 },
+        sheet_ui_icons: { src: 'assets/sheet_ui_icons.png', chroma: true, cols: 4, rows: 4 },
+        sheet_characters: { src: 'assets/sheet_characters.png', chroma: true, cols: 4, rows: 4 },
+        sheet_weather_fx: { src: 'assets/sheet_weather_fx.png', chroma: true, cols: 4, rows: 4 },
+        badges_rank: { src: 'assets/badges_rank.png', chroma: true, cols: 3, rows: 1 },
+        logo_title: { src: 'assets/logo_title.png', chroma: false },
+        bg_opening_parallax: { src: 'assets/bg_opening_parallax.png', chroma: false },
+        diorama_victory: { src: 'assets/diorama_victory.png', chroma: false },
+        diorama_gameover: { src: 'assets/diorama_gameover.png', chroma: false }
+    };
+
+    // Logical Sprite Mapping (row, col) inside each 4x4 / 3x1 sheet
+    const SPRITES = {
+        vehicles: {
+            city: { up: [0, 0], down: [0, 1], left: [0, 2], right: [0, 3] },
+            suv: { up: [1, 0], down: [1, 1], left: [1, 2], right: [1, 3] },
+            mpv: { up: [2, 0], down: [2, 1], left: [2, 2], right: [2, 3] },
+            npc_red: [3, 0],
+            npc_yellow: [3, 1],
+            bus: [3, 2],
+            truck: [3, 3]
+        },
+        env: {
+            spklu_green: [0, 0],
+            spklu_blue: [0, 1],
+            spklu_red: [0, 2],
+            canopy: [0, 3],
+            slot_ev: [1, 0],
+            cone: [1, 1],
+            sign_exit: [1, 2],
+            barrier: [1, 3],
+            minimarket: [2, 0],
+            musholla: [2, 1],
+            restroom: [2, 2],
+            bush: [2, 3],
+            cable: [3, 0],
+            puddle: [3, 1],
+            stall: [3, 2],
+            curb: [3, 3]
+        },
+        ui: {
+            bat_empty: [0, 0], bat_25: [0, 1], bat_60: [0, 2], bat_100: [0, 3],
+            bolt: [1, 0], coffee: [1, 1], noodle: [1, 2], wrench: [1, 3],
+            mood_happy: [2, 0], mood_neutral: [2, 1], mood_angry: [2, 2], thumbs_up: [2, 3],
+            horn: [3, 0], sun: [3, 1], ac_snow: [3, 2], spark: [3, 3]
+        },
+        chars: {
+            staff_down: [0, 1],
+            police_down: [1, 1],
+            parking_down: [2, 1],
+            traveler_down: [3, 1]
+        },
+        weather: {
+            cloud_white: [0, 0], cloud_gray: [0, 1], cloud_storm: [0, 2], cloud_thunder: [0, 3],
+            rain_light: [1, 0], rain_heavy: [1, 1], ripple_sm: [1, 2], ripple_lg: [1, 3],
+            wind: [2, 0], sun_flare: [2, 1], heatwave: [2, 2], fog: [2, 3]
+        },
+        ranks: {
+            S: [0, 0], A: [0, 1], B: [0, 2]
+        }
+    };
+
+    class AssetManager {
+        constructor(manifest) {
+            this.manifest = manifest;
+            this.images = {};
+            this.status = {};
+            this.keys = Object.keys(manifest);
+            this.total = this.keys.length;
+            this.settled = 0;
+            this.loaded = 0;
+            this.ready = false;
+        }
+
+        // Removes pure/near-white background pixels using an offscreen canvas
+        applyWhiteChromaKey(img) {
+            try {
+                const c = document.createElement('canvas');
+                c.width = img.naturalWidth || img.width;
+                c.height = img.naturalHeight || img.height;
+                const cx = c.getContext('2d');
+                cx.drawImage(img, 0, 0);
+                const imgData = cx.getImageData(0, 0, c.width, c.height);
+                const d = imgData.data;
+                for (let i = 0; i < d.length; i += 4) {
+                    const r = d[i], g = d[i + 1], b = d[i + 2];
+                    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                    const maxDiff = Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b));
+                    if (lum > 240 && maxDiff < 18) {
+                        d[i + 3] = 0;
+                    } else if (lum > 226 && maxDiff < 16) {
+                        d[i + 3] = Math.round(((240 - lum) / 14) * 255);
+                    }
+                }
+                cx.putImageData(imgData, 0, 0);
+                return c;
+            } catch (err) {
+                return img; // Fallback if tainted canvas
+            }
+        }
+
+        preload(onComplete) {
+            const safety = setTimeout(() => {
+                if (!this.ready) {
+                    this.ready = true;
+                    onComplete && onComplete();
+                }
+            }, 1800);
+
+            for (const key of this.keys) {
+                const cfg = this.manifest[key];
+                this.status[key] = 'loading';
+                const img = new Image();
+                img.onload = () => {
+                    if (img.naturalWidth > 0) {
+                        this.images[key] = cfg.chroma ? this.applyWhiteChromaKey(img) : img;
+                        this.status[key] = 'loaded';
+                        this.loaded++;
+                    } else {
+                        this.status[key] = 'missing';
+                    }
+                    this.check(safety, onComplete);
+                };
+                img.onerror = () => {
+                    this.status[key] = 'missing';
+                    this.check(safety, onComplete);
+                };
+                img.src = cfg.src;
+            }
+        }
+
+        check(safety, onComplete) {
+            this.settled++;
+            if (this.settled >= this.total && !this.ready) {
+                clearTimeout(safety);
+                this.ready = true;
+                onComplete && onComplete();
+            }
+        }
+
+        has(key) {
+            return this.status[key] === 'loaded' && !!this.images[key];
+        }
+
+        drawCell(sheetKey, row, col, dx, dy, dw, dh) {
+            if (!this.has(sheetKey)) return false;
+            const cfg = this.manifest[sheetKey];
+            const src = this.images[sheetKey];
+            const cw = src.width / cfg.cols;
+            const ch = src.height / cfg.rows;
+            ctx.drawImage(src, col * cw, row * ch, cw, ch, dx, dy, dw, dh);
+            return true;
+        }
+    }
+
+    const assets = new AssetManager(ASSET_MANIFEST);
+
+    // ------------------------------------------------------------------------
+    // 3. PROCEDURAL WEB AUDIO API ENGINE (ADAPTIVE BGM + EV & SPKLU SFX)
+    // ------------------------------------------------------------------------
+    class SoundEngine {
+        constructor() {
+            this.ctx = null;
+            this.muted = false;
+            this.initDone = false;
+            this.bgmTimer = null;
+            this.bgmMode = 'none';
+            this.noteIdx = 0;
+            this.evOsc = null;
+            this.evGain = null;
+            this.rainGain = null;
+        }
+
+        init() {
+            if (this.initDone) return;
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AC();
+                this.initDone = true;
+                this.setupLoops();
+            } catch (e) {}
+        }
+
+        resume() {
+            if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        }
+
+        toggleMute() {
+            this.init();
+            this.resume();
+            this.muted = !this.muted;
+            if (this.muted) this.setAmbient(false, 0, false);
+            return this.muted;
+        }
+
+        setupLoops() {
+            if (!this.ctx) return;
+            // EV Hum (AVAS harmonic drone)
+            this.evOsc = this.ctx.createOscillator();
+            const f = this.ctx.createBiquadFilter();
+            this.evGain = this.ctx.createGain();
+            this.evOsc.type = 'triangle';
+            this.evOsc.frequency.value = 110;
+            f.type = 'lowpass';
+            f.frequency.value = 420;
+            this.evGain.gain.value = 0;
+            this.evOsc.connect(f);
+            f.connect(this.evGain);
+            this.evGain.connect(this.ctx.destination);
+            this.evOsc.start();
+
+            // Filtered noise for rain ambience
+            const len = this.ctx.sampleRate * 2;
+            const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+            const rainSrc = this.ctx.createBufferSource();
+            rainSrc.buffer = buf;
+            rainSrc.loop = true;
+            const rf = this.ctx.createBiquadFilter();
+            rf.type = 'bandpass';
+            rf.frequency.value = 1200;
+            this.rainGain = this.ctx.createGain();
+            this.rainGain.gain.value = 0;
+            rainSrc.connect(rf);
+            rf.connect(this.rainGain);
+            this.rainGain.connect(this.ctx.destination);
+            rainSrc.start();
+        }
+
+        setAmbient(driving, speedRatio, raining) {
+            if (!this.initDone || !this.ctx) return;
+            const now = this.ctx.currentTime;
+            if (this.muted) {
+                this.evGain.gain.setTargetAtTime(0, now, 0.12);
+                this.rainGain.gain.setTargetAtTime(0, now, 0.12);
+                return;
+            }
+            if (driving) {
+                this.evOsc.frequency.setTargetAtTime(105 + speedRatio * 140, now, 0.15);
+                this.evGain.gain.setTargetAtTime(0.024, now, 0.15);
+            } else {
+                this.evGain.gain.setTargetAtTime(0, now, 0.15);
+            }
+            this.rainGain.gain.setTargetAtTime(raining ? 0.022 : 0, now, 0.3);
+        }
+
+        tone(freq, dur, type = 'sine', vol = 0.09, delay = 0) {
+            if (!this.initDone || this.muted || !this.ctx) return;
+            const t = this.ctx.currentTime + delay;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, t);
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(vol, t + 0.015);
+            g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(t);
+            osc.stop(t + dur + 0.02);
+        }
+
+        sfx(name) {
+            this.init();
+            this.resume();
+            if (this.muted || !this.ctx) return;
+            switch (name) {
+                case 'click': this.tone(520, 0.06, 'sine', 0.08); break;
+                case 'plugin':
+                    this.tone(180, 0.07, 'square', 0.06);
+                    this.tone(587, 0.12, 'sine', 0.1, 0.07);
+                    this.tone(880, 0.18, 'sine', 0.11, 0.15);
+                    break;
+                case 'unplug':
+                    this.tone(660, 0.08, 'sine', 0.09);
+                    this.tone(440, 0.12, 'sine', 0.08, 0.06);
+                    break;
+                case 'pulse': this.tone(740, 0.06, 'sine', 0.045); break;
+                case 'error':
+                    this.tone(185, 0.14, 'sawtooth', 0.08);
+                    this.tone(140, 0.2, 'sawtooth', 0.08, 0.12);
+                    break;
+                case 'reset':
+                    this.tone(330, 0.06, 'triangle', 0.09);
+                    this.tone(523, 0.08, 'sine', 0.1, 0.07);
+                    this.tone(784, 0.16, 'sine', 0.11, 0.14);
+                    break;
+                case 'horn_angry':
+                    this.tone(415, 0.12, 'sawtooth', 0.075);
+                    this.tone(523, 0.12, 'sawtooth', 0.075);
+                    this.tone(415, 0.18, 'sawtooth', 0.075, 0.16);
+                    this.tone(523, 0.18, 'sawtooth', 0.075, 0.16);
+                    break;
+                case 'horn_thanks':
+                    this.tone(523, 0.09, 'triangle', 0.08);
+                    break;
+                case 'shop':
+                    this.tone(659, 0.09, 'sine', 0.09);
+                    this.tone(987, 0.2, 'sine', 0.08, 0.09);
+                    break;
+                case 'bedug':
+                    this.tone(92, 0.55, 'sine', 0.2);
+                    this.tone(65, 0.6, 'triangle', 0.18, 0.03);
+                    break;
+                case 'bump':
+                    this.tone(110, 0.22, 'sawtooth', 0.14);
+                    this.tone(72, 0.24, 'triangle', 0.16, 0.04);
+                    break;
+                case 'slipstream':
+                    this.tone(320, 0.18, 'sine', 0.05);
+                    this.tone(480, 0.15, 'sine', 0.04, 0.06);
+                    break;
+            }
+        }
+
+        startBGM(mode) {
+            if (this.bgmMode === mode && this.bgmTimer) return;
+            this.stopBGM();
+            this.bgmMode = mode;
+            this.noteIdx = 0;
+
+            if (mode === 'opening') {
+                const notes = [392, 440, 523, 587, 659, 587, 523, 440, 329, 392, 440, 523, 440, 392, 329, 293];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initDone) return;
+                    const f = notes[this.noteIdx++ % notes.length];
+                    this.tone(f, 0.4, 'sine', 0.042);
+                    if (this.noteIdx % 4 === 1) this.tone(f * 0.5, 0.65, 'triangle', 0.025);
+                }, 460);
+            } else if (mode === 'highway') {
+                const bass = [130.8, 130.8, 146.8, 164.8, 130.8, 130.8, 196, 174.6];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initDone) return;
+                    const f = bass[this.noteIdx++ % bass.length];
+                    this.tone(f, 0.18, 'triangle', 0.032);
+                }, 310);
+            } else if (mode === 'rest') {
+                const chill = [392, 0, 523, 493, 440, 0, 392, 329];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initDone) return;
+                    const f = chill[this.noteIdx++ % chill.length];
+                    if (f > 0) this.tone(f, 0.45, 'sine', 0.03);
+                }, 420);
+            } else if (mode === 'win') {
+                const takbir = [392, 523, 523, 587, 659, 587, 523, 0, 659, 587, 523, 440, 392, 440, 523, 0];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initDone) return;
+                    const i = this.noteIdx++ % takbir.length;
+                    const f = takbir[i];
+                    if (f > 0) this.tone(f, 0.32, 'triangle', 0.075);
+                    if (i === 0 || i === 8) this.tone(82, 0.42, 'sine', 0.13);
+                }, 350);
+            } else if (mode === 'lose') {
+                const sad = [329, 293, 261, 246, 220, 0];
+                this.bgmTimer = setInterval(() => {
+                    if (this.muted || !this.initDone) return;
+                    const f = sad[this.noteIdx++ % sad.length];
+                    if (f > 0) this.tone(f, 0.55, 'sine', 0.05);
+                }, 600);
+            }
+        }
+
+        stopBGM() {
+            if (this.bgmTimer) {
+                clearInterval(this.bgmTimer);
+                this.bgmTimer = null;
+            }
+            this.bgmMode = 'none';
+        }
+    }
+
+    const audio = new SoundEngine();
+
+    // ------------------------------------------------------------------------
+    // 4. GAME DATA (VEHICLES, STAGES, CHARGERS)
+    // ------------------------------------------------------------------------
+    const VEHICLES = [
+        {
+            id: 'city',
+            name: 'City EV Kompak',
+            cap: 40,
+            drainBase: 1.9,
+            speed: 1.08,
+            moodSens: 1.0,
+            color: '#34D399',
+            desc: 'Lincah & hemat • Baterai kecil (sering mampir SPKLU)'
+        },
+        {
+            id: 'suv',
+            name: 'SUV Crossover',
+            cap: 65,
+            drainBase: 2.35,
+            speed: 1.0,
+            moodSens: 0.9,
+            color: '#38BDF8',
+            desc: 'Seimbang • Tangguh di tol & antrean padat'
+        },
+        {
+            id: 'mpv',
+            name: 'MPV Keluarga',
+            cap: 85,
+            drainBase: 2.75,
+            speed: 0.92,
+            moodSens: 1.25,
+            color: '#E2E8F0',
+            desc: 'Baterai jumbo • Mood keluarga sensitif panas'
+        }
+    ];
+
+    const STAGES = [
+        { km: 'KM 57', name: 'Rest Area Cikampek', dist: 100, crowd: 1, weather: 'Cerah' },
+        { km: 'KM 166', name: 'Rest Area Cipali', dist: 115, crowd: 2, weather: 'Panas Terik' },
+        { km: 'KM 260B', name: 'Rest Area Banjaratma', dist: 125, crowd: 3, weather: 'Panas Terik' },
+        { km: 'KM 379A', name: 'Rest Area Batang', dist: 130, crowd: 3, weather: 'Hujan Deras' },
+        { km: 'KM 575A', name: 'Rest Area Ngawi → Surabaya', dist: 140, crowd: 4, weather: 'Cerah' }
+    ];
+
+    const CHARGER_TYPES = [
+        { id: 'ac', label: 'AC Slow', kw: '22 kW', rate: 6.5, errorRisk: 0.0, cost: 2500, color: '#16A34A' },
+        { id: 'dc', label: 'DC Fast', kw: '50 kW', rate: 13.5, errorRisk: 0.055, cost: 3500, color: '#0284C7' },
+        { id: 'ultra', label: 'Ultra-Fast', kw: '150 kW', rate: 24.0, errorRisk: 0.13, cost: 4800, color: '#9333EA' }
+    ];
+
+    // ------------------------------------------------------------------------
+    // 5. CENTRAL STATE
+    // ------------------------------------------------------------------------
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    let hitboxes = [];
+    let lastTs = 0;
+
+    const state = {
+        screen: 'LOADING', // LOADING, TITLE, SELECT, HIGHWAY, REST_AREA, ENDING
+        mode: 'story', // 'story' | 'endless'
+        vehicleIdx: 1,
+        animTime: 0,
+        parallaxX: 0,
+        showHelp: false,
+
+        // Run stats
+        stageIdx: 0,
+        waveCount: 1,
+        batteryPct: 75,
+        mood: 88,
+        ethics: 80,
+        money: 250000,
+        timeLeft: 18 * 60, // minutes before Takbiran
+        acOn: true,
+        driveMode: 'normal', // 'eco' | 'normal' | 'sport'
+        weather: 'Cerah',
+        slipstream: false,
+        pulseTimer: 0,
+
+        // Highway dynamic entities
+        hwDist: 0,
+        hwTotal: 100,
+        hwLane: 1, // 0, 1, 2
+        hwScroll: 0,
+        hwEntities: [], // { lane, y, kind: 'bus'|'truck'|'npc_red'|'npc_yellow'|'cone'|'puddle' }
+        hwSpawnTimer: 0,
+
+        // Rest Area dynamic SPKLU stalls
+        stalls: [],
+        selectedStall: -1, // index where player is plugged in
+        restQueueCount: 2,
+        honkTimer: 0,
+        ethicsWarnTick: 0,
+        ending: { win: true, reason: '', rank: 'A', title: 'Kapten EV', score: 0 }
+    };
+
+    function registerHitbox(id, x, y, w, h, fn) {
+        hitboxes.push({ id, x, y, w, h, fn });
+    }
+
+    function showToast(msg) {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    function formatRp(n) {
+        return 'Rp ' + Math.max(0, Math.round(n)).toLocaleString('id-ID');
+    }
+
+    function formatTime(mins) {
+        const m = Math.max(0, Math.round(mins));
+        return `${Math.floor(m / 60)}j ${String(m % 60).padStart(2, '0')}m`;
+    }
+
+    function currentVehicle() {
+        return VEHICLES[state.vehicleIdx];
+    }
+
+    function currentStage() {
+        return STAGES[Math.min(state.stageIdx, STAGES.length - 1)];
+    }
+
+    // ------------------------------------------------------------------------
+    // 6. GAME FLOW INITIALIZATION
+    // ------------------------------------------------------------------------
+    function beginRun() {
+        const v = currentVehicle();
+        state.stageIdx = 0;
+        state.waveCount = 1;
+        state.batteryPct = 78;
+        state.mood = 90;
+        state.ethics = 80;
+        state.money = 280000;
+        state.timeLeft = 16 * 60;
+        state.acOn = true;
+        state.driveMode = 'normal';
+        state.selectedStall = -1;
+
+        if (state.mode === 'endless') {
+            state.weather = Math.random() < 0.5 ? 'Panas Terik' : 'Cerah';
+            setupRestArea(4, true);
+        } else {
+            setupHighwayStage();
+        }
+        audio.sfx('plugin');
+    }
+
+    function setupHighwayStage() {
+        const st = currentStage();
+        state.weather = st.weather;
+        state.hwDist = 0;
+        state.hwTotal = st.dist;
+        state.hwLane = 1;
+        state.hwEntities = [
+            { lane: 1, y: 0.22, kind: 'bus' },
+            { lane: 0, y: -0.25, kind: 'npc_red' },
+            { lane: 2, y: -0.6, kind: 'truck' }
+        ];
+        state.hwSpawnTimer = 0.6;
+        state.slipstream = false;
+        state.screen = 'HIGHWAY';
+        audio.startBGM('highway');
+        showToast(`Etape ${state.stageIdx + 1}/5: Menuju ${st.km} ${st.name}`);
+    }
+
+    function setupRestArea(crowdLevel, isEndless = false) {
+        state.selectedStall = -1;
+        state.honkTimer = 0;
+        state.ethicsWarnTick = 0;
+        state.restQueueCount = Math.min(6, 1 + crowdLevel);
+
+        const layout = [
+            CHARGER_TYPES[0], // AC Slow
+            CHARGER_TYPES[1], // DC Fast
+            CHARGER_TYPES[1], // DC Fast
+            CHARGER_TYPES[2]  // Ultra-Fast
+        ];
+
+        state.stalls = layout.map((cfg, idx) => {
+            const r = Math.random();
+            let status = 'free'; // 'free' | 'npc' | 'ice' | 'error' | 'player'
+            let npcTimer = 0;
+            if (idx > 0 && crowdLevel >= 2 && r < 0.28) {
+                status = 'ice';
+            } else if (idx >= 2 && crowdLevel >= 2 && r < 0.45) {
+                status = 'error';
+            } else if (r < 0.25 * Math.min(2, crowdLevel)) {
+                status = 'npc';
+                npcTimer = 6 + Math.random() * 8;
+            }
+            return { idx, cfg, status, npcTimer };
+        });
+
+        // Guarantee at least 1 actionable slot
+        if (state.stalls.every(s => s.status === 'npc')) {
+            state.stalls[0].status = 'free';
+        }
+
+        state.screen = 'REST_AREA';
+        audio.startBGM('rest');
+        showToast(isEndless
+            ? `Rush Hour Gelombang #${state.waveCount}! Kelola antrean & etika.`
+            : `Tiba di ${currentStage().name} • Pilih tiang SPKLU!`);
+    }
+
+    function finishGame(win, reason) {
+        audio.setAmbient(false, 0, false);
+        const batBonus = win ? Math.round(state.batteryPct * 12) : 0;
+        const moodBonus = win ? Math.round(state.mood * 15) : 0;
+        const ethicsBonus = state.ethics * 25;
+        const waveBonus = state.mode === 'endless' ? state.waveCount * 600 : 0;
+        const score = Math.max(0, batBonus + moodBonus + ethicsBonus + waveBonus + (win ? 1500 : 0));
+
+        let rank = 'B', title = 'Pejuang Cas';
+        if (state.ethics >= 80 && (win || state.waveCount >= 3)) {
+            rank = 'S'; title = 'Maestro EV';
+        } else if (state.ethics >= 55 && (win || state.waveCount >= 2)) {
+            rank = 'A'; title = 'Kapten EV';
+        }
+
+        state.ending = { win, reason, rank, title, score };
+        state.screen = 'ENDING';
+        audio.startBGM(win ? 'win' : 'lose');
+        if (win) audio.sfx('bedug');
+    }
+
+    // ------------------------------------------------------------------------
+    // 7. UPDATE LOOP (HIGHWAY + REST AREA SIMULATION)
+    // ------------------------------------------------------------------------
+    function update(dt) {
+        state.animTime += dt;
+
+        if (state.screen === 'TITLE') {
+            state.parallaxX += dt * 42;
+            audio.setAmbient(false, 0, false);
+            return;
+        }
+
+        if (state.screen === 'HIGHWAY') {
+            const v = currentVehicle();
+            const modeSpeed = state.driveMode === 'eco' ? 0.78 : (state.driveMode === 'sport' ? 1.32 : 1.0);
+            const modeDrain = state.driveMode === 'eco' ? 0.75 : (state.driveMode === 'sport' ? 1.48 : 1.0);
+            const weatherSpeed = state.weather === 'Hujan Deras' ? 0.86 : 1.0;
+
+            const speedRatio = modeSpeed * weatherSpeed * v.speed;
+            state.hwScroll += dt * 260 * speedRatio;
+            state.hwDist += dt * 7.8 * speedRatio;
+            state.timeLeft -= dt * 7.5;
+
+            // Spawn highway vehicles & hazards
+            state.hwSpawnTimer -= dt;
+            if (state.hwSpawnTimer <= 0) {
+                const kinds = ['bus', 'truck', 'npc_red', 'npc_yellow', 'cone', 'puddle'];
+                const pick = kinds[Math.floor(Math.random() * kinds.length)];
+                const lane = Math.floor(Math.random() * 3);
+                state.hwEntities.push({ lane, y: -0.22, kind: pick });
+                state.hwSpawnTimer = 0.85 + Math.random() * 0.75;
+            }
+
+            let foundSlip = false;
+            for (let i = state.hwEntities.length - 1; i >= 0; i--) {
+                const e = state.hwEntities[i];
+                const isStatic = e.kind === 'cone' || e.kind === 'puddle';
+                e.y += dt * (isStatic ? 0.56 : 0.36) * speedRatio;
+
+                // Slipstream behind bus or truck
+                if ((e.kind === 'bus' || e.kind === 'truck') && e.lane === state.hwLane && e.y > 0.36 && e.y < 0.68) {
+                    foundSlip = true;
+                }
+
+                // Collision check near player car (y ~ 0.78)
+                if (e.lane === state.hwLane && e.y > 0.70 && e.y < 0.84) {
+                    if (e.kind === 'cone') {
+                        state.mood = Math.max(0, state.mood - 8);
+                        state.batteryPct = Math.max(0, state.batteryPct - 2.5);
+                        audio.sfx('bump');
+                        showToast('Menabrak traffic cone! Mood -8%');
+                        state.hwEntities.splice(i, 1);
+                        continue;
+                    } else if (e.kind === 'puddle') {
+                        state.batteryPct = Math.max(0, state.batteryPct - 3.5);
+                        audio.sfx('bump');
+                        showToast('Menerjang genangan air! Efisiensi baterai turun.');
+                        state.hwEntities.splice(i, 1);
+                        continue;
+                    } else {
+                        state.mood = Math.max(0, state.mood - 12);
+                        state.ethics = Math.max(0, state.ethics - 4);
+                        audio.sfx('bump');
+                        showToast('Terlalu dekat dengan kendaraan lain! Mood -12%');
+                        state.hwEntities.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                if (e.y > 1.2) state.hwEntities.splice(i, 1);
+            }
+
+            if (foundSlip && !state.slipstream) audio.sfx('slipstream');
+            state.slipstream = foundSlip;
+
+            // Battery & Mood calculation
+            const acDrain = state.acOn ? (state.weather === 'Panas Terik' ? 1.45 : 0.7) : 0;
+            const slipMult = state.slipstream ? 0.8 : 1.0;
+            const drainPerSec = (v.drainBase * modeDrain + acDrain) * slipMult * (state.weather === 'Hujan Deras' ? 1.12 : 1.0);
+            state.batteryPct = Math.max(0, state.batteryPct - drainPerSec * dt);
+
+            if (!state.acOn && state.weather === 'Panas Terik') {
+                state.mood = Math.max(0, state.mood - 3.4 * v.moodSens * dt);
+            } else {
+                state.mood = Math.max(0, state.mood - 0.35 * v.moodSens * dt);
+            }
+
+            audio.setAmbient(true, speedRatio, state.weather === 'Hujan Deras');
+
+            if (state.batteryPct <= 0) {
+                finishGame(false, 'Baterai habis (0%) di tengah jalan tol sebelum mencapai SPKLU.');
+                return;
+            }
+            if (state.mood <= 0) {
+                finishGame(false, 'Mood keluarga anjlok karena perjalanan terlalu panas & melelahkan.');
+                return;
+            }
+            if (state.timeLeft <= 0 && state.mode === 'story') {
+                finishGame(false, 'Malam takbiran tiba saat Anda masih di perjalanan.');
+                return;
+            }
+
+            if (state.hwDist >= state.hwTotal) {
+                setupRestArea(currentStage().crowd, false);
+            }
+            return;
+        }
+
+        if (state.screen === 'REST_AREA') {
+            audio.setAmbient(false, 0, state.weather === 'Hujan Deras');
+            state.timeLeft -= dt * 4.5;
+
+            // Update NPC stalls
+            for (const s of state.stalls) {
+                if (s.status === 'npc') {
+                    s.npcTimer -= dt;
+                    if (s.npcTimer <= 0) {
+                        s.status = 'free';
+                        showToast(`Tiang #${s.idx + 1} (${s.cfg.label}) kini kosong!`);
+                    }
+                }
+            }
+
+            // Active charging logic
+            if (state.selectedStall >= 0) {
+                const st = state.stalls[state.selectedStall];
+                if (st && st.status === 'player') {
+                    const slowCurve = state.batteryPct >= 80 ? 0.30 : 1.0;
+                    const chargeRate = st.cfg.rate * slowCurve;
+                    state.batteryPct = Math.min(100, state.batteryPct + chargeRate * dt);
+                    state.money = Math.max(0, state.money - st.cfg.cost * dt * 0.25);
+
+                    state.pulseTimer += dt;
+                    if (state.pulseTimer >= (state.batteryPct >= 80 ? 1.1 : 0.55)) {
+                        state.pulseTimer = 0;
+                        audio.sfx('pulse');
+                    }
+
+                    // Random nozzle error/trip risk (especially Ultra-Fast & hot weather)
+                    const heatMult = state.weather === 'Panas Terik' ? 1.35 : 1.0;
+                    if (Math.random() < st.cfg.errorRisk * heatMult * dt) {
+                        st.status = 'error';
+                        state.selectedStall = -1;
+                        audio.sfx('error');
+                        showToast(`Nozzle Error / Trip di Tiang #${st.idx + 1}! Tekan Reset (Kunci Pas).`);
+                    }
+
+                    // Impatient honking & Ethics penalty above 80% when queue exists
+                    if (state.batteryPct > 80 && state.restQueueCount >= 2) {
+                        state.honkTimer += dt;
+                        state.ethicsWarnTick += dt;
+                        if (state.honkTimer >= 2.2) {
+                            state.honkTimer = 0;
+                            audio.sfx('horn_angry');
+                            showToast('Pemudik di belakang mengklakson! Cabut colokan (>80% lambat).');
+                        }
+                        if (state.ethicsWarnTick >= 1.6) {
+                            state.ethicsWarnTick = 0;
+                            state.ethics = Math.max(0, state.ethics - 6);
+                            state.mood = Math.max(0, state.mood - 4);
+                        }
+                    }
+                }
+            }
+
+            // Passive mood drain if AC off & hot
+            if (!state.acOn && state.weather === 'Panas Terik') {
+                state.mood = Math.max(0, state.mood - 1.5 * dt);
+            }
+
+            if (state.mood <= 0) {
+                finishGame(false, 'Mood keluarga habis karena terlalu lama menunggu di SPKLU.');
+            } else if (state.timeLeft <= 0 && state.mode === 'story') {
+                finishGame(false, 'Kehabisan waktu saat mengantre pengisian daya.');
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------
+    // 8. DRAWING HELPERS
+    // ------------------------------------------------------------------------
+    function rr(x, y, w, h, r, fill, stroke, lw = 2) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+    }
+
+    function btn(id, x, y, w, h, label, sub, bg, fg, border, onClick, disabled = false) {
+        const fBg = disabled ? '#CBD5E1' : bg;
+        const fFg = disabled ? '#64748B' : fg;
+        const fBd = disabled ? '#94A3B8' : border;
+        if (!disabled) rr(x, y + 3, w, h, 12, 'rgba(9,26,37,0.28)', null);
+        rr(x, y, w, h, 12, fBg, fBd, 2.2);
+        ctx.fillStyle = fFg;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (sub) {
+            ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(label, x + w / 2, y + h * 0.36, w - 14);
+            ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+            ctx.globalAlpha = 0.9;
+            ctx.fillText(sub, x + w / 2, y + h * 0.72, w - 14);
+            ctx.globalAlpha = 1;
+        } else {
+            ctx.font = '800 13.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(label, x + w / 2, y + h / 2, w - 14);
+        }
+        if (!disabled && onClick) registerHitbox(id, x, y, w, h, onClick);
+    }
+
+    function drawVehicle(kind, cx, cy, w, h, dir = 'up') {
+        if (kind === 'city' || kind === 'suv' || kind === 'mpv') {
+            const cell = SPRITES.vehicles[kind][dir];
+            if (assets.drawCell('sheet_vehicles', cell[0], cell[1], cx - w / 2, cy - h / 2, w, h)) return;
+        } else {
+            const cell = SPRITES.vehicles[kind];
+            if (cell && assets.drawCell('sheet_vehicles', cell[0], cell[1], cx - w / 2, cy - h / 2, w, h)) return;
+        }
+
+        // Clean Flat Vector 2D Fallback
+        const colors = {
+            city: '#34D399', suv: '#38BDF8', mpv: '#F1F5F9',
+            npc_red: '#EF4444', npc_yellow: '#FACC15', bus: '#2563EB', truck: '#CBD5E1'
+        };
+        rr(cx - w * 0.38, cy - h * 0.44, w * 0.76, h * 0.88, 10, colors[kind] || '#38BDF8', PALETTE.navyDark, 2.2);
+        rr(cx - w * 0.28, cy - h * 0.26, w * 0.56, h * 0.24, 5, '#1E293B', null);
+        rr(cx - w * 0.26, cy + h * 0.14, w * 0.52, h * 0.14, 4, '#334155', null);
+    }
+
+    function drawEnv(key, x, y, w, h, fallbackColor = '#16A34A') {
+        const cell = SPRITES.env[key];
+        if (cell && assets.drawCell('sheet_spklu_env', cell[0], cell[1], x, y, w, h)) return;
+        rr(x + 4, y + 4, w - 8, h - 8, 8, fallbackColor, PALETTE.navyDark, 2);
+    }
+
+    function drawUIIcon(key, x, y, size, fallbackTxt = '⚡') {
+        const cell = SPRITES.ui[key];
+        if (cell && assets.drawCell('sheet_ui_icons', cell[0], cell[1], x, y, size, size)) return;
+        ctx.font = `${Math.round(size * 0.72)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(fallbackTxt, x + size / 2, y + size / 2);
+    }
+
+    // ------------------------------------------------------------------------
+    // 9. SCREEN RENDERERS
+    // ------------------------------------------------------------------------
+    function renderLoading(w, h) {
+        ctx.fillStyle = PALETTE.navyDark;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('MEMUAT ASET MUDIK EV...', w / 2, h / 2 - 20);
+        const bw = Math.min(320, w - 60);
+        rr((w - bw) / 2, h / 2, bw, 16, 8, '#1E3A4C', PALETTE.tealLight, 2);
+        rr((w - bw) / 2 + 2, h / 2 + 2, (bw - 4) * (assets.settled / assets.total), 12, 6, PALETTE.tealLight, null);
+    }
+
+    function renderHeader(w) {
+        btn('snd', w - 50, 12, 38, 34, audio.muted ? '🔇' : '🔊', null, '#FFFFFF', PALETTE.navy, PALETTE.navy, () => {
+            audio.toggleMute();
+        });
+        btn('help', w - 132, 12, 74, 34, '❓ Info', null, '#FFFFFF', PALETTE.navy, PALETTE.navy, () => {
+            audio.sfx('click');
+            state.showHelp = !state.showHelp;
+        });
+    }
+
+    function renderTitle(w, h) {
+        // Horizontal parallax background
+        if (assets.has('bg_opening_parallax')) {
+            const img = assets.images.bg_opening_parallax;
+            const scale = h / img.height;
+            const tw = img.width * scale;
+            const off = (state.parallaxX % tw);
+            for (let tx = -off; tx < w + tw; tx += tw) {
+                ctx.drawImage(img, tx, 0, tw + 1, h);
+            }
+        } else {
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, '#38BDF8');
+            g.addColorStop(0.55, '#FDE68A');
+            g.addColorStop(1, '#334155');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+        }
+
+        // Subtle dark bottom gradient for button legibility
+        const vig = ctx.createLinearGradient(0, h * 0.55, 0, h);
+        vig.addColorStop(0, 'rgba(9,26,37,0)');
+        vig.addColorStop(1, 'rgba(9,26,37,0.72)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, h * 0.55, w, h * 0.45);
+
+        // Logo Title
+        const logoSize = Math.min(310, h * 0.48, w * 0.8);
+        if (assets.has('logo_title')) {
+            ctx.drawImage(assets.images.logo_title, (w - logoSize) / 2, h * 0.05, logoSize, logoSize);
+        } else {
+            rr((w - 300) / 2, h * 0.14, 300, 100, 20, PALETTE.navy, PALETTE.gold, 3);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('MUDIK EV', w / 2, h * 0.14 + 44);
+            ctx.fillStyle = PALETTE.gold;
+            ctx.font = '800 15px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('ANTRE SPKLU', w / 2, h * 0.14 + 76);
+        }
+
+        // Start CTA (Mode & EV Selection appears after clicking Mulai)
+        const bw = Math.min(320, w - 48);
+        btn('btn_mulai', (w - bw) / 2, h - 118, bw, 56, 'MULAI PERJALANAN →', 'Story & Rush Hour Mode', PALETTE.amber, PALETTE.navyDark, PALETTE.navyDark, () => {
+            audio.init();
+            audio.resume();
+            audio.sfx('horn_thanks');
+            audio.startBGM('opening');
+            state.screen = 'SELECT';
+        });
+
+        // Asset Status Pill
+        rr(12, 12, 152, 32, 999, 'rgba(255,255,255,0.92)', PALETTE.navy, 1.8);
+        ctx.fillStyle = PALETTE.navy;
+        ctx.textAlign = 'center';
+        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Sprite: ${assets.loaded}/${assets.total} Aktif`, 88, 32);
+    }
+
+    function renderSelect(w, h) {
+        ctx.fillStyle = PALETTE.bg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = PALETTE.navy;
+        ctx.fillRect(0, 0, w, 60);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'left';
+        ctx.font = '800 17px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('PILIH MODE & KENDARAAN EV', 16, 36);
+
+        const pad = 16;
+        // Mode Selection Row
+        const mw = (w - pad * 2 - 12) / 2;
+        btn('mode_story', pad, 76, mw, 58, '🗺️ Story Mode', 'Jakarta → Surabaya (5 Etape)',
+            state.mode === 'story' ? PALETTE.navy : '#FFFFFF',
+            state.mode === 'story' ? PALETTE.gold : PALETTE.navy,
+            PALETTE.navy, () => { state.mode = 'story'; audio.sfx('click'); });
+        btn('mode_endless', pad + mw + 12, 76, mw, 58, '⚡ Endless / Rush Hour', 'Bertahan di SPKLU super padat',
+            state.mode === 'endless' ? PALETTE.coral : '#FFFFFF',
+            state.mode === 'endless' ? '#FFFFFF' : PALETTE.navy,
+            PALETTE.coral, () => { state.mode = 'endless'; audio.sfx('click'); });
+
+        // Vehicle Cards
+        ctx.fillStyle = PALETTE.navy;
+        ctx.textAlign = 'left';
+        ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('PILIH MOBIL LISTRIK (EV):', pad, 160);
+
+        const gap = 10;
+        const cw = (w - pad * 2 - gap * 2) / 3;
+        const ch = Math.min(270, h - 255);
+        VEHICLES.forEach((v, idx) => {
+            const cx = pad + idx * (cw + gap);
+            const cy = 172;
+            const sel = state.vehicleIdx === idx;
+            rr(cx, cy, cw, ch, 16, sel ? '#E0F2FE' : '#FFFFFF', sel ? PALETTE.teal : '#CBD5E1', sel ? 3 : 2);
+            drawVehicle(v.id, cx + cw / 2, cy + 68, 72, 72, 'up');
+
+            ctx.fillStyle = PALETTE.navy;
+            ctx.textAlign = 'center';
+            ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(v.name, cx + cw / 2, cy + 126, cw - 12);
+
+            ctx.fillStyle = PALETTE.teal;
+            ctx.font = '800 12px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`Baterai: ${v.cap} kWh`, cx + cw / 2, cy + 148);
+
+            ctx.fillStyle = PALETTE.muted;
+            ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+            wrapText(v.desc, cx + cw / 2, cy + 172, cw - 16, 15, 'center');
+
+            registerHitbox(`veh_${idx}`, cx, cy, cw, ch, () => {
+                state.vehicleIdx = idx;
+                audio.sfx('click');
+            });
+        });
+
+        btn('btn_back_t', pad, h - 66, 108, 48, '← Kembali', null, '#E2E8F0', PALETTE.navy, PALETTE.navy, () => {
+            state.screen = 'TITLE';
+            audio.sfx('click');
+        });
+        btn('btn_go', pad + 118, h - 66, w - pad * 2 - 118, 48, 'BERANGKAT SEKARANG →', null, PALETTE.green, '#FFFFFF', PALETTE.navyDark, beginRun);
+    }
+
+    function renderHUDStrip(w) {
+        rr(8, 8, w - 148, 42, 12, 'rgba(255,255,255,0.95)', PALETTE.navy, 2);
+        const batIcon = state.batteryPct <= 15 ? 'bat_empty' : (state.batteryPct <= 35 ? 'bat_25' : (state.batteryPct <= 75 ? 'bat_60' : 'bat_100'));
+        drawUIIcon(batIcon, 14, 15, 28, '🔋');
+        ctx.fillStyle = state.batteryPct < 20 ? PALETTE.red : PALETTE.navy;
+        ctx.textAlign = 'left';
+        ctx.font = '800 13px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${Math.round(state.batteryPct)}%`, 46, 34);
+
+        const moodIcon = state.mood >= 65 ? 'mood_happy' : (state.mood >= 35 ? 'mood_neutral' : 'mood_angry');
+        drawUIIcon(moodIcon, 94, 15, 26, '😊');
+        ctx.fillStyle = state.mood < 30 ? PALETTE.red : PALETTE.navy;
+        ctx.fillText(`${Math.round(state.mood)}%`, 124, 34);
+
+        drawUIIcon('thumbs_up', 172, 15, 26, '👍');
+        ctx.fillStyle = PALETTE.teal;
+        ctx.fillText(`${state.ethics}`, 202, 34);
+
+        if (w >= 460) {
+            ctx.fillStyle = PALETTE.navy;
+            ctx.font = '700 11.5px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`${formatRp(state.money)} • ${formatTime(state.timeLeft)}`, 242, 34);
+        }
+    }
+
+    function renderHighway(w, h) {
+        // Road background
+        const roadW = Math.min(440, w * 0.72);
+        const roadX = (w - roadW) / 2;
+        const laneW = roadW / 3;
+
+        ctx.fillStyle = state.weather === 'Hujan Deras' ? '#334155' : '#86EFAC';
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = PALETTE.asphalt;
+        ctx.fillRect(roadX, 0, roadW, h);
+        ctx.fillStyle = PALETTE.amber;
+        ctx.fillRect(roadX, 0, 6, h);
+        ctx.fillRect(roadX + roadW - 6, 0, 6, h);
+
+        // Moving dashed lane lines
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([28, 28]);
+        ctx.lineDashOffset = -state.hwScroll;
+        for (let l = 1; l <= 2; l++) {
+            ctx.beginPath();
+            ctx.moveTo(roadX + l * laneW, 0);
+            ctx.lineTo(roadX + l * laneW, h);
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        // Highway Entities
+        for (const e of state.hwEntities) {
+            const ex = roadX + e.lane * laneW + laneW / 2;
+            const ey = e.y * h;
+            if (e.kind === 'cone') drawEnv('cone', ex - 20, ey - 20, 40, 40, '#F97316');
+            else if (e.kind === 'puddle') drawEnv('puddle', ex - 30, ey - 24, 60, 48, '#38BDF8');
+            else drawVehicle(e.kind, ex, ey, e.kind === 'bus' ? 76 : 64, e.kind === 'bus' ? 96 : 74, 'up');
+        }
+
+        // Player Vehicle
+        const px = roadX + state.hwLane * laneW + laneW / 2;
+        const py = h * 0.76;
+        if (state.slipstream) {
+            ctx.fillStyle = 'rgba(56,189,248,0.28)';
+            ctx.beginPath();
+            ctx.arc(px, py, 52, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#E0F2FE';
+            ctx.textAlign = 'center';
+            ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText('SLIPSTREAM -20%!', px, py - 48);
+        }
+        drawVehicle(currentVehicle().id, px, py, 68, 72, 'up');
+
+        // Rain overlay
+        if (state.weather === 'Hujan Deras') {
+            ctx.strokeStyle = 'rgba(224,242,254,0.45)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 36; i++) {
+                const rx = (i * 53 + state.animTime * 220) % w;
+                const ry = (i * 71 + state.animTime * 540) % h;
+                ctx.beginPath();
+                ctx.moveTo(rx, ry);
+                ctx.lineTo(rx - 8, ry + 18);
+                ctx.stroke();
+            }
+        }
+
+        renderHUDStrip(w);
+
+        // Progress to Rest Area Exit Ramp
+        const pct = Math.min(1, state.hwDist / state.hwTotal);
+        rr(12, 58, Math.min(260, w - 24), 26, 8, 'rgba(15,41,58,0.9)', PALETTE.tealLight, 1.8);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'left';
+        ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`${currentStage().km} • ${Math.round(pct * 100)}% • ${state.weather}`, 22, 75);
+
+        // Bottom Controls Row
+        const by = h - 68;
+        btn('hw_l', 12, by, 68, 54, '◀', null, '#FFFFFF', PALETTE.navy, PALETTE.navy, () => {
+            if (state.hwLane > 0) { state.hwLane--; audio.sfx('click'); }
+        });
+        btn('hw_r', 88, by, 68, 54, '▶', null, '#FFFFFF', PALETTE.navy, PALETTE.navy, () => {
+            if (state.hwLane < 2) { state.hwLane++; audio.sfx('click'); }
+        });
+        const modeTxt = state.driveMode.toUpperCase();
+        btn('hw_mode', 168, by, 108, 54, modeTxt, 'Mode Laju', state.driveMode === 'sport' ? PALETTE.coral : PALETTE.navy, '#FFFFFF', PALETTE.navyDark, () => {
+            state.driveMode = state.driveMode === 'eco' ? 'normal' : (state.driveMode === 'normal' ? 'sport' : 'eco');
+            audio.sfx('click');
+        });
+        btn('hw_ac', 284, by, 92, 54, state.acOn ? '❄️ AC ON' : '🌡️ AC OFF', state.weather === 'Panas Terik' ? 'Terik!' : 'Hemat', state.acOn ? PALETTE.sky : '#E2E8F0', PALETTE.navyDark, PALETTE.navy, () => {
+            state.acOn = !state.acOn;
+            audio.sfx('click');
+        });
+    }
+
+    function renderRestArea(w, h) {
+        ctx.fillStyle = '#DCE6EA';
+        ctx.fillRect(0, 0, w, h);
+
+        // Asphalt parking court
+        rr(14, 62, w - 28, h - 148, 18, PALETTE.asphalt, PALETTE.navyDark, 2.5);
+        renderHUDStrip(w);
+
+        const stTitle = state.mode === 'endless'
+            ? `RUSH HOUR #${state.waveCount} • Antrean: ${state.restQueueCount} Mobil`
+            : `${currentStage().km} ${currentStage().name} • Antrean: ${state.restQueueCount}`;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.font = '800 13.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(stTitle, w / 2, 86);
+
+        // 4 SPKLU Stalls
+        const gap = 14;
+        const sw = Math.min(180, (w - 64 - gap * 3) / 4);
+        const sh = Math.min(240, h * 0.42);
+        const sx0 = (w - (sw * 4 + gap * 3)) / 2;
+        const sy = 104;
+
+        state.stalls.forEach((s, idx) => {
+            const x = sx0 + idx * (sw + gap);
+            drawEnv('slot_ev', x, sy + 28, sw, sh - 28, '#475569');
+            const pKey = s.status === 'error' ? 'spklu_red' : (s.status === 'player' || s.status === 'npc' ? 'spklu_blue' : 'spklu_green');
+            drawEnv(pKey, x + sw / 2 - 26, sy, 52, 52, s.cfg.color);
+
+            if (s.status === 'npc') drawVehicle('npc_yellow', x + sw / 2, sy + 128, 62, 68, 'up');
+            if (s.status === 'ice') drawVehicle('npc_red', x + sw / 2, sy + 128, 62, 68, 'up');
+            if (s.status === 'player') drawVehicle(currentVehicle().id, x + sw / 2, sy + 128, 66, 72, 'up');
+
+            rr(x + 6, sy + sh - 52, sw - 12, 46, 10, 'rgba(15,41,58,0.9)', s.cfg.color, 2);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.textAlign = 'center';
+            ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(`${s.cfg.label} (${s.cfg.kw})`, x + sw / 2, sy + sh - 34, sw - 18);
+
+            const stTxt = s.status === 'free' ? 'TAP: COLOK' :
+                (s.status === 'player' ? (state.batteryPct > 80 ? 'LAMBAT >80%!' : 'MENGISI...') :
+                    (s.status === 'error' ? 'ERROR! RESET' :
+                        (s.status === 'ice' ? 'ICE-ing! LAPOR' : 'TERISI NPC')));
+            ctx.fillStyle = s.status === 'error' || s.status === 'ice' ? PALETTE.gold : (s.status === 'free' ? '#86EFAC' : '#38BDF8');
+            ctx.font = '700 10px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(stTxt, x + sw / 2, sy + sh - 16, sw - 18);
+
+            registerHitbox(`stall_${idx}`, x, sy, sw, sh, () => {
+                if (s.status === 'free' && state.selectedStall === -1) {
+                    s.status = 'player';
+                    state.selectedStall = idx;
+                    audio.sfx('plugin');
+                    showToast(`Colok di ${s.cfg.label} (${s.cfg.kw})! Cabut di ≤80% agar etis.`);
+                } else if (s.status === 'error') {
+                    s.status = 'free';
+                    state.timeLeft -= 10;
+                    state.ethics = Math.min(100, state.ethics + 6);
+                    audio.sfx('reset');
+                    showToast(`Tiang #${idx + 1} berhasil di-reset dengan kunci pas (+6 Etika)!`);
+                } else if (s.status === 'ice') {
+                    s.status = 'free';
+                    state.timeLeft -= 18;
+                    state.ethics = Math.min(100, state.ethics + 10);
+                    audio.sfx('horn_thanks');
+                    showToast(`Petugas menertibkan mobil bensin ICE-ing (+10 Etika)!`);
+                }
+            });
+        });
+
+        // Facilities Row (Minimarket & Musholla)
+        const fy = sy + sh + 16;
+        const fw = (w - 56) / 3;
+        btn('fac_coffee', 20, fy, fw, 52, '☕ Kopi & Mi', '-Rp 25rb • +18% Mood', '#FFFFFF', PALETTE.navy, PALETTE.amber, () => {
+            if (state.money < 25000) { showToast('Saldo tidak cukup!'); return; }
+            state.money -= 25000;
+            state.mood = Math.min(100, state.mood + 18);
+            state.timeLeft -= 12;
+            audio.sfx('shop');
+            showToast('Ngopi hangat & mi instan! Mood keluarga +18%.');
+        });
+        btn('fac_musholla', 28 + fw, fy, fw, 52, '🕌 Musholla', '-20 Mnt • +22% Mood', '#FFFFFF', PALETTE.navy, PALETTE.green, () => {
+            state.timeLeft -= 20;
+            state.mood = Math.min(100, state.mood + 22);
+            state.ethics = Math.min(100, state.ethics + 4);
+            audio.sfx('bedug');
+            showToast('Ibadah & istirahat sejenak (+22% Mood, +4 Etika).');
+        });
+
+        const isPlugged = state.selectedStall >= 0;
+        btn('btn_leave', 36 + fw * 2, fy, fw, 52,
+            isPlugged ? '🔌 CABUT & LANJUT' : '🚗 LANJUT JALAN →',
+            isPlugged ? (state.batteryPct <= 80 ? '+15 Etika (Antre Rapi)' : 'Baterai Penuh') : `Baterai ${Math.round(state.batteryPct)}%`,
+            isPlugged ? PALETTE.teal : PALETTE.green, '#FFFFFF', PALETTE.navyDark, () => {
+                if (isPlugged) {
+                    if (state.batteryPct <= 80 && state.restQueueCount >= 2) {
+                        state.ethics = Math.min(100, state.ethics + 15);
+                        audio.sfx('horn_thanks');
+                        showToast('Cabut rapi di ≤80%! Pemudik berterima kasih (+15 Etika).');
+                    } else {
+                        audio.sfx('unplug');
+                    }
+                    state.stalls[state.selectedStall].status = 'free';
+                    state.selectedStall = -1;
+                    return;
+                }
+                if (state.mode === 'endless') {
+                    state.waveCount++;
+                    state.batteryPct = Math.max(20, state.batteryPct - 25);
+                    setupRestArea(Math.min(5, 2 + Math.floor(state.waveCount / 2)), true);
+                } else {
+                    state.stageIdx++;
+                    if (state.stageIdx >= STAGES.length) {
+                        finishGame(true, 'Selamat! Anda tiba di Kampung Halaman (Surabaya) dengan selamat.');
+                    } else {
+                        setupHighwayStage();
+                    }
+                }
+            });
+    }
+
+    function renderEnding(w, h) {
+        const win = state.ending.win;
+        const dh = h * 0.48;
+        const imgKey = win ? 'diorama_victory' : 'diorama_gameover';
+        if (assets.has(imgKey)) {
+            ctx.drawImage(assets.images[imgKey], 0, 0, w, dh);
+        } else {
+            ctx.fillStyle = win ? '#0F293A' : '#1E293B';
+            ctx.fillRect(0, 0, w, dh);
+        }
+
+        ctx.fillStyle = PALETTE.bg;
+        ctx.fillRect(0, dh, w, h - dh);
+
+        const cw = Math.min(560, w - 32);
+        const cx = (w - cw) / 2;
+        rr(cx, dh + 14, cw, h - dh - 28, 18, '#FFFFFF', win ? PALETTE.green : PALETTE.red, 3);
+
+        const rankCell = SPRITES.ranks[state.ending.rank];
+        if (!assets.drawCell('badges_rank', rankCell[0], rankCell[1], cx + cw - 118, dh + 26, 98, 98)) {
+            rr(cx + cw - 108, dh + 32, 76, 76, 16, PALETTE.gold, PALETTE.navyDark, 2.5);
+            ctx.fillStyle = PALETTE.navyDark;
+            ctx.textAlign = 'center';
+            ctx.font = '800 32px "Plus Jakarta Sans", sans-serif';
+            ctx.fillText(state.ending.rank, cx + cw - 70, dh + 78);
+        }
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = win ? PALETTE.green : PALETTE.red;
+        ctx.font = '800 18px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(win ? 'VICTORY! TIBA DI SURABAYA' : 'GAME OVER', cx + 20, dh + 48);
+
+        ctx.fillStyle = PALETTE.navy;
+        ctx.font = '800 14px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Skor Akhir: ${state.ending.score.toLocaleString('id-ID')} • ${state.ending.title}`, cx + 20, dh + 74);
+
+        ctx.fillStyle = PALETTE.muted;
+        ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+        wrapText(state.ending.reason, cx + 20, dh + 98, cw - 145, 17, 'left');
+
+        ctx.fillStyle = PALETTE.navy;
+        ctx.font = '700 12.5px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Baterai: ${Math.round(state.batteryPct)}%   |   Mood: ${Math.round(state.mood)}%   |   Etika Pemudik: ${state.ethics}`, cx + 20, dh + 150);
+
+        const bw = (cw - 52) / 2;
+        btn('end_retry', cx + 20, h - 72, bw, 46, '🔄 Main Lagi', null, PALETTE.navy, PALETTE.gold, PALETTE.navyDark, beginRun);
+        btn('end_home', cx + 32 + bw, h - 72, bw, 46, '🏠 Menu Utama', null, '#E2E8F0', PALETTE.navy, PALETTE.navy, () => {
+            state.screen = 'TITLE';
+            audio.startBGM('opening');
+        });
+    }
+
+    function renderHelpModal(w, h) {
+        if (!state.showHelp) return;
+        ctx.fillStyle = 'rgba(9,26,37,0.72)';
+        ctx.fillRect(0, 0, w, h);
+        const mw = Math.min(480, w - 36);
+        const mh = 290;
+        const mx = (w - mw) / 2, my = (h - mh) / 2;
+        rr(mx, my, mw, mh, 18, '#FFFFFF', PALETTE.teal, 3);
+        ctx.fillStyle = PALETTE.navy;
+        ctx.textAlign = 'left';
+        ctx.font = '800 16px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('Panduan Singkat Mudik EV', mx + 20, my + 34);
+        ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
+        ctx.fillStyle = PALETTE.muted;
+        const lines = [
+            '• Tol: Geser kiri/kanan (atau tombol Panah/A/D). Tempel di belakang Bus/Truk untuk SLIPSTREAM (-20% baterai).',
+            '• SPKLU: Pilih tiang Hijau untuk mengecas. Kurva cas melambat drastis di atas 80% — cabut tepat waktu agar Etika Pemudik naik!',
+            '• Kejadian Dinamis: Ketuk tiang Merah untuk Reset (kunci pas), ketuk mobil bensin (ICE-ing) untuk lapor petugas.',
+            '• Fasilitas: Mampir Minimarket / Musholla untuk memulihkan Mood Keluarga.'
+        ];
+        let ly = my + 66;
+        for (const l of lines) {
+            wrapText(l, mx + 20, ly, mw - 40, 17, 'left');
+            ly += 44;
+        }
+        btn('close_help', (w - 160) / 2, my + mh - 52, 160, 38, 'TUTUP', null, PALETTE.coral, '#FFFFFF', PALETTE.navyDark, () => {
+            state.showHelp = false;
+            audio.sfx('click');
+        });
+    }
+
+    function wrapText(text, x, y, maxW, lh, align = 'left') {
+        ctx.textAlign = align;
+        const words = text.split(' ');
+        let line = '';
+        for (let i = 0; i < words.length; i++) {
+            const test = line + words[i] + ' ';
+            if (ctx.measureText(test).width > maxW && i > 0) {
+                ctx.fillText(line.trim(), x, y);
+                line = words[i] + ' ';
+                y += lh;
+            } else {
+                line = test;
+            }
+        }
+        ctx.fillText(line.trim(), x, y);
+    }
+
+    // ------------------------------------------------------------------------
+    // 10. MAIN LOOP & EVENTS
+    // ------------------------------------------------------------------------
+    function render() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        hitboxes = [];
+        ctx.clearRect(0, 0, w, h);
+
+        switch (state.screen) {
+            case 'LOADING': renderLoading(w, h); return;
+            case 'TITLE': renderTitle(w, h); break;
+            case 'SELECT': renderSelect(w, h); break;
+            case 'HIGHWAY': renderHighway(w, h); break;
+            case 'REST_AREA': renderRestArea(w, h); break;
+            case 'ENDING': renderEnding(w, h); break;
+        }
+
+        renderHeader(w);
+        renderHelpModal(w, h);
+    }
+
+    function loop(ts) {
+        if (!lastTs) lastTs = ts;
+        const dt = Math.min(0.05, (ts - lastTs) / 1000);
+        lastTs = ts;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+    }
+
+    function resize() {
+        const wrap = document.getElementById('game-wrapper');
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = wrap.clientWidth * dpr;
+        canvas.height = wrap.clientHeight * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        const r = canvas.getBoundingClientRect();
+        const x = e.clientX - r.left, y = e.clientY - r.top;
+        for (let i = hitboxes.length - 1; i >= 0; i--) {
+            const hb = hitboxes[i];
+            if (x >= hb.x && x <= hb.x + hb.w && y >= hb.y && y <= hb.y + hb.h) {
+                hb.fn();
+                return;
+            }
+        }
+    });
+
+    window.addEventListener('keydown', (e) => {
+        if (state.screen === 'HIGHWAY') {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+                if (state.hwLane > 0) { state.hwLane--; audio.sfx('click'); }
+            } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+                if (state.hwLane < 2) { state.hwLane++; audio.sfx('click'); }
+            }
+        }
+    });
+
+    window.addEventListener('resize', resize);
+    window.onload = function() {
+        resize();
+        assets.preload(() => {
+            state.screen = 'TITLE';
+        });
+        requestAnimationFrame(loop);
+    };
+})();
+</script>
+</body>
+</html>
